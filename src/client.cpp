@@ -8,6 +8,8 @@
 #include <arpa/inet.h>
 #include <sys/socket.h>
 #include <netinet/ip.h>
+#include <iostream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -98,9 +100,6 @@ static void ensure_space(struct Buffer *buf,size_t n){
         buf->end = buf->begin + new_cap;
     }
 
-
-    
-
 }
 static void buf_append(struct Buffer *buf, const uint8_t *data, size_t n){
     // v.insert(v.end(), data, data+n);
@@ -152,41 +151,6 @@ static int32_t send_req(int fd, std::vector<std::string> &cmd){
 
 }
 
-// static int32_t send_req(int fd, const uint8_t *text, size_t len){
-
-//     uint32_t len =4;
-    
-//     for(const std::string &s : cmd){
-//         len+= (4 + s.size());
-//     }
-//     if(len > k_max_msg){
-//         return -1;
-//     }
-
-//     // std::vector<uint8_t>wbuf;
-
-//     Buffer wbuf = {};
-    
-//     buf_append(&wbuf,(const uint8_t*)&len,4);
-//     uint32_t n =cmd.size();
-//     buf_append(&wbuf, &n,4);
-
-//     // size_t cur = 8;
-
-//     for(const std::string &s:cmd){
-//         uint32_t p = (uint32_t)s.size();
-//         buf_append(&wbuf,&p,4);
-//         buf_append(&wbuf,s.data(),s.size());
-//         // cur
-//     }
-
-//     buf_append(&wbuf,text,len);
-//     int err = write_all(fd,(const char *)wbuf.data_begin,(wbuf.data_end-wbuf.data_begin));
-//     delete[] wbuf.begin;
-
-//     return err;
-
-// }
 
 static int32_t read_res(int fd){
     
@@ -244,47 +208,39 @@ int main(int argc, char **argv){
         die("connect");
     }
 
-    //Mu;tiple Pipelined Requests
-    std::vector<std::string> query_list = {"hello1", "hello2", "hello3",std::string(k_max_msg, 'A'),"hello5"};
-
-    std::vector<std::string> cmd;
-
-    for(int i=1;i<argc;i++){
-        cmd.push_back(argv[i]);
+    if (argc > 1) {
+        std::vector<std::string> cmd;
+        for (int i = 1; i < argc; i++) {
+            cmd.push_back(argv[i]);
+        }
+        if (send_req(fd, cmd) == 0) {
+            read_res(fd);
+        }
+    } else {
+        std::string line;
+        while (true) {
+            printf("> ");
+            fflush(stdout);
+            if (!std::getline(std::cin, line)) {
+                break; // EOF (Ctrl+D)
+            }
+            std::istringstream iss(line);
+            std::vector<std::string> cmd;
+            std::string tok;
+            while (iss >> tok) {
+                cmd.push_back(tok);
+            }
+            if (cmd.empty()) {
+                continue;
+            }
+            if (cmd.size() == 1 && (cmd[0] == "quit" || cmd[0] == "exit")) {
+                goto L_DONE;
+            }
+            if (send_req(fd, cmd) || read_res(fd)) {
+                goto L_DONE;
+            }
+        }
     }
-
-    int32_t err = send_req(fd, cmd);
-    if (err) {
-        goto L_DONE;
-    }
-    
-    err = read_res(fd);
-    if (err) {
-        goto L_DONE;
-    }
-
-
-    // for(const std::string &query:query_list){
-    //     int32_t err = send_req(fd, (uint8_t *)query.data(),query.size());
-    //     if(err){
-    //         goto L_DONE;
-    //     }
-    // }
-
-    //  for(const std::string &query:query_list){
-    //     int32_t err = send_req(fd, cmd);
-    //     if(err){
-    //         goto L_DONE;
-    //     }
-    // }
-
-    // for (size_t i = 0; i < query_list.size(); ++i) {
-    //     int32_t err = read_res(fd);
-    //     if (err) {
-    //         goto L_DONE;
-    //     }
-    // }
-
 
     L_DONE:
         close(fd);
